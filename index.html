@@ -1,0 +1,3624 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Øvelsesbank" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2310b981'/%3E%3Ctext x='50' y='72' font-size='62' font-weight='bold' text-anchor='middle' fill='%23000' font-family='system-ui'%3E%C3%98%3C/text%3E%3C/svg%3E" />
+  <title>Øvelsesbank</title>
+  <style>
+    html, body, #root {
+      background-color: #09090b;
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0;
+    }
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      overscroll-behavior: none;
+    }
+    * {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
+    input, textarea {
+      -webkit-user-select: auto;
+      user-select: auto;
+    }
+    #loading {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      color: #71717a; font-family: system-ui, sans-serif;
+      font-size: 14px;
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/lucide-react@0.439.0/dist/umd/lucide-react.min.js"></script>
+</head>
+<body>
+  <div id="root"><div id="loading">Indlæser…</div></div>
+  <script>
+
+// Storage shim: bruger localStorage hvis window.storage ikke findes
+if (!window.storage) {
+  window.storage = {
+    async get(key) {
+      const value = localStorage.getItem(key);
+      return value !== null ? { key, value, shared: false } : null;
+    },
+    async set(key, value) {
+      localStorage.setItem(key, String(value));
+      return { key, value, shared: false };
+    },
+    async delete(key) {
+      localStorage.removeItem(key);
+      return { key, deleted: true, shared: false };
+    },
+    async list(prefix = '') {
+      const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+      return { keys, prefix, shared: false };
+    },
+  };
+}
+// Eksponer React globalt så lucide-react UMD kan finde det
+window.react = window.React;
+
+  </script>
+  <script>
+function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
+// React hooks fra global React
+const {
+  useState,
+  useEffect
+} = React;
+// Lucide ikoner fra global window.LucideReact
+const {
+  Plus,
+  Check,
+  Trash2,
+  Clock,
+  Users,
+  Package,
+  Target,
+  X,
+  Dumbbell,
+  ClipboardList,
+  BookOpen,
+  ChevronRight,
+  History,
+  Save,
+  HelpCircle,
+  Pencil
+} = window.LucideReact;
+
+/* =========================================================
+   GRAFIK-SYSTEM
+   ========================================================= */
+
+const SYMBOLS = {
+  cone: {
+    name: 'Kegle',
+    desc: 'Markerer banen, ruter eller stationer'
+  },
+  player_red: {
+    name: 'Spiller (rød)',
+    desc: 'Hold A / angriber'
+  },
+  player_blue: {
+    name: 'Spiller (blå)',
+    desc: 'Hold B / forsvarer'
+  },
+  player_white: {
+    name: 'Spiller (hvid)',
+    desc: 'Neutral / boldholder'
+  },
+  goalkeeper: {
+    name: 'Målmand',
+    desc: 'Spiller i målet'
+  },
+  coach: {
+    name: 'Træner',
+    desc: 'Trænerens position'
+  },
+  ball: {
+    name: 'Bold',
+    desc: 'Spillebold'
+  },
+  goal: {
+    name: 'Mål',
+    desc: 'Mål til afslutning'
+  },
+  arrow_run: {
+    name: 'Løbevej',
+    desc: 'Heltrukken pil = spiller løber'
+  },
+  arrow_pass: {
+    name: 'Aflevering',
+    desc: 'Stiplet pil = bolden passes'
+  },
+  arrow_dribble: {
+    name: 'Dribling',
+    desc: 'Bølget pil = spiller dribler med bolden'
+  },
+  zone: {
+    name: 'Zone',
+    desc: 'Markeret område på banen'
+  }
+};
+function renderElement(el, idx) {
+  switch (el.type) {
+    case 'cone':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("polygon", {
+        points: "-4,4 4,4 0,-5",
+        fill: el.color || '#fbbf24',
+        stroke: "#000",
+        strokeWidth: "0.5"
+      }), /*#__PURE__*/React.createElement("ellipse", {
+        cx: "0",
+        cy: "4",
+        rx: "4",
+        ry: "1",
+        fill: el.color || '#fbbf24',
+        stroke: "#000",
+        strokeWidth: "0.5"
+      }));
+    case 'player_red':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("ellipse", {
+        cx: "0",
+        cy: "0",
+        rx: "5",
+        ry: "3.5",
+        fill: "#dc2626",
+        stroke: "#fff",
+        strokeWidth: "0.7"
+      }), /*#__PURE__*/React.createElement("circle", {
+        cx: "3.5",
+        cy: "0",
+        r: "1.2",
+        fill: "#fff"
+      }), el.label && /*#__PURE__*/React.createElement("text", {
+        x: "0",
+        y: "1",
+        fontSize: "3.5",
+        fill: "#fff",
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, el.label));
+    case 'player_blue':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("ellipse", {
+        cx: "0",
+        cy: "0",
+        rx: "5",
+        ry: "3.5",
+        fill: "#2563eb",
+        stroke: "#fff",
+        strokeWidth: "0.7"
+      }), /*#__PURE__*/React.createElement("circle", {
+        cx: "3.5",
+        cy: "0",
+        r: "1.2",
+        fill: "#fff"
+      }), el.label && /*#__PURE__*/React.createElement("text", {
+        x: "0",
+        y: "1",
+        fontSize: "3.5",
+        fill: "#fff",
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, el.label));
+    case 'player_white':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("ellipse", {
+        cx: "0",
+        cy: "0",
+        rx: "5",
+        ry: "3.5",
+        fill: "#f3f4f6",
+        stroke: "#000",
+        strokeWidth: "0.7"
+      }), /*#__PURE__*/React.createElement("circle", {
+        cx: "3.5",
+        cy: "0",
+        r: "1.2",
+        fill: "#000"
+      }), el.label && /*#__PURE__*/React.createElement("text", {
+        x: "0",
+        y: "1",
+        fontSize: "3.5",
+        fill: "#000",
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, el.label));
+    case 'goalkeeper':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("ellipse", {
+        cx: "0",
+        cy: "0",
+        rx: "5",
+        ry: "3.5",
+        fill: "#1e40af",
+        stroke: "#fff",
+        strokeWidth: "0.7"
+      }), /*#__PURE__*/React.createElement("text", {
+        x: "0",
+        y: "1.2",
+        fontSize: "4",
+        fill: "#fff",
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, "M"));
+    case 'coach':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("rect", {
+        x: "-4",
+        y: "-4",
+        width: "8",
+        height: "8",
+        rx: "1",
+        fill: "#10b981",
+        stroke: "#fff",
+        strokeWidth: "0.7"
+      }), /*#__PURE__*/React.createElement("text", {
+        x: "0",
+        y: "1.2",
+        fontSize: "4",
+        fill: "#fff",
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, "T"));
+    case 'ball':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y})`
+      }, /*#__PURE__*/React.createElement("circle", {
+        cx: "0",
+        cy: "0",
+        r: "2.2",
+        fill: "#fff",
+        stroke: "#000",
+        strokeWidth: "0.5"
+      }), /*#__PURE__*/React.createElement("path", {
+        d: "M 0,-2 L 1.3,-0.5 L 0.8,1.5 L -0.8,1.5 L -1.3,-0.5 Z",
+        fill: "#000",
+        opacity: "0.6"
+      }));
+    case 'goal':
+      return /*#__PURE__*/React.createElement("g", {
+        key: idx,
+        transform: `translate(${el.x}, ${el.y}) rotate(${el.rotation || 0})`
+      }, /*#__PURE__*/React.createElement("rect", {
+        x: "-3",
+        y: "-12",
+        width: "3",
+        height: "24",
+        fill: "#fff",
+        stroke: "#000",
+        strokeWidth: "0.5"
+      }));
+    case 'zone':
+      {
+        const w = el.w || 30;
+        const h = el.h || 20;
+        return /*#__PURE__*/React.createElement("g", {
+          key: idx
+        }, /*#__PURE__*/React.createElement("rect", {
+          x: el.x - w / 2,
+          y: el.y - h / 2,
+          width: w,
+          height: h,
+          fill: el.color || 'rgba(255,255,255,0.15)',
+          stroke: el.stroke || '#fff',
+          strokeWidth: "0.7",
+          strokeDasharray: "2,1.5",
+          rx: "1"
+        }), el.label && /*#__PURE__*/React.createElement("text", {
+          x: el.x,
+          y: el.y + 1.5,
+          fontSize: "6",
+          fill: "#fff",
+          textAnchor: "middle",
+          fontWeight: "bold",
+          opacity: "0.7"
+        }, el.label));
+      }
+    case 'arrow_run':
+      return /*#__PURE__*/React.createElement(ArrowLine, _extends({
+        key: idx
+      }, el, {
+        dashed: false
+      }));
+    case 'arrow_pass':
+      return /*#__PURE__*/React.createElement(ArrowLine, _extends({
+        key: idx
+      }, el, {
+        dashed: true
+      }));
+    case 'arrow_dribble':
+      return /*#__PURE__*/React.createElement(WavyArrow, _extends({
+        key: idx
+      }, el));
+    case 'label':
+      return /*#__PURE__*/React.createElement("text", {
+        key: idx,
+        x: el.x,
+        y: el.y,
+        fontSize: el.size || 4,
+        fill: el.color || '#fff',
+        textAnchor: "middle",
+        fontWeight: "bold"
+      }, el.text);
+    default:
+      return null;
+  }
+}
+function ArrowLine({
+  x1,
+  y1,
+  x2,
+  y2,
+  dashed,
+  color = '#fff'
+}) {
+  const id = `head-${x1}-${y1}-${x2}-${y2}-${dashed}`;
+  return /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("defs", null, /*#__PURE__*/React.createElement("marker", {
+    id: id,
+    markerWidth: "6",
+    markerHeight: "6",
+    refX: "5",
+    refY: "3",
+    orient: "auto"
+  }, /*#__PURE__*/React.createElement("polygon", {
+    points: "0 0, 6 3, 0 6",
+    fill: color
+  }))), /*#__PURE__*/React.createElement("line", {
+    x1: x1,
+    y1: y1,
+    x2: x2,
+    y2: y2,
+    stroke: color,
+    strokeWidth: "1.2",
+    strokeDasharray: dashed ? '2.5,1.5' : '0',
+    markerEnd: `url(#${id})`
+  }));
+}
+function WavyArrow({
+  x1,
+  y1,
+  x2,
+  y2,
+  color = '#fff'
+}) {
+  const dx = x2 - x1,
+    dy = y2 - y1;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  if (len < 1) return null;
+  const ux = dx / len,
+    uy = dy / len;
+  const px = -uy,
+    py = ux;
+  const waves = Math.max(3, Math.floor(len / 5));
+  const amp = 1.2;
+  let path = `M ${x1} ${y1}`;
+  for (let i = 1; i <= waves; i++) {
+    const t = i / waves;
+    const cx = x1 + ux * len * t;
+    const cy = y1 + uy * len * t;
+    const offset = i % 2 === 0 ? amp : -amp;
+    path += ` L ${cx + px * offset} ${cy + py * offset}`;
+  }
+  path += ` L ${x2} ${y2}`;
+  const id = `wavy-${x1}-${y1}-${x2}-${y2}`;
+  return /*#__PURE__*/React.createElement("g", null, /*#__PURE__*/React.createElement("defs", null, /*#__PURE__*/React.createElement("marker", {
+    id: id,
+    markerWidth: "6",
+    markerHeight: "6",
+    refX: "5",
+    refY: "3",
+    orient: "auto"
+  }, /*#__PURE__*/React.createElement("polygon", {
+    points: "0 0, 6 3, 0 6",
+    fill: color
+  }))), /*#__PURE__*/React.createElement("path", {
+    d: path,
+    stroke: color,
+    strokeWidth: "1",
+    fill: "none",
+    markerEnd: `url(#${id})`
+  }));
+}
+function PitchDiagram({
+  diagram,
+  size = 'normal'
+}) {
+  if (!diagram || !diagram.elements || diagram.elements.length === 0) return null;
+  const heights = {
+    small: 'h-32',
+    normal: 'h-48',
+    large: 'h-64'
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: `w-full ${heights[size]} rounded-lg overflow-hidden border border-zinc-700`
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 300 200",
+    className: "w-full h-full",
+    preserveAspectRatio: "xMidYMid meet"
+  }, /*#__PURE__*/React.createElement("rect", {
+    width: "300",
+    height: "200",
+    fill: "#16a34a"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "15",
+    y: "15",
+    width: "270",
+    height: "170",
+    fill: "#22c55e",
+    stroke: "#fff",
+    strokeWidth: "0.8",
+    strokeDasharray: "2,1.5"
+  }), diagram.elements.map((el, idx) => renderElement(el, idx))));
+}
+
+/* =========================================================
+   ØVELSER
+   ========================================================= */
+
+const SEED_EXERCISES = [{
+  id: 'seed-1',
+  name: 'Boldmester',
+  focus: 'Teknik',
+  duration: 10,
+  players: '1 pr. spiller',
+  materials: '1 bold pr. spiller',
+  description: 'Hver spiller har en bold og laver forskellige tricks: træk-tilbage med sål, indersidedrible mellem fødderne, jonglering. Skift øvelse hvert 30. sekund. Fokus på mange boldberøringer.',
+  diagram: {
+    elements: [{
+      type: 'player_red',
+      x: 60,
+      y: 60
+    }, {
+      type: 'ball',
+      x: 60,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 60
+    }, {
+      type: 'ball',
+      x: 130,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 200,
+      y: 60
+    }, {
+      type: 'ball',
+      x: 200,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 60,
+      y: 130
+    }, {
+      type: 'ball',
+      x: 60,
+      y: 145
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 130
+    }, {
+      type: 'ball',
+      x: 130,
+      y: 145
+    }, {
+      type: 'player_red',
+      x: 200,
+      y: 130
+    }, {
+      type: 'ball',
+      x: 200,
+      y: 145
+    }, {
+      type: 'coach',
+      x: 270,
+      y: 100
+    }]
+  }
+}, {
+  id: 'seed-2',
+  name: 'Haletyv',
+  focus: 'Koordination',
+  duration: 8,
+  players: 'Hele holdet',
+  materials: 'Overtrækstrøjer (1 pr. spiller)',
+  description: 'Alle spillere har en overtrækstrøje hængende i bukserne som "hale". På signal forsøger alle at tage halen fra de andre, samtidig med de beskytter deres egen. Den med flest haler vinder.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 30,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 170
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 170
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 60
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 80
+    }, {
+      type: 'player_red',
+      x: 220,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 100,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 180,
+      y: 140
+    }, {
+      type: 'player_red',
+      x: 240,
+      y: 110
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 70,
+      x2: 140,
+      y2: 80
+    }, {
+      type: 'arrow_run',
+      x1: 200,
+      y1: 130,
+      x2: 175,
+      y2: 110
+    }]
+  }
+}, {
+  id: 'seed-3',
+  name: 'Farvefangeleg',
+  focus: 'Koordination',
+  duration: 7,
+  players: 'Hele holdet',
+  materials: '4 farvede kegler',
+  description: 'Træneren råber en farve og alle spillere løber til den kegle. Variation: hop på et ben, baglæns, sidelæns. Bygger reaktionsevne og rumorientering.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 50,
+      y: 50,
+      color: '#dc2626'
+    }, {
+      type: 'cone',
+      x: 250,
+      y: 50,
+      color: '#2563eb'
+    }, {
+      type: 'cone',
+      x: 50,
+      y: 150,
+      color: '#fbbf24'
+    }, {
+      type: 'cone',
+      x: 250,
+      y: 150,
+      color: '#10b981'
+    }, {
+      type: 'coach',
+      x: 150,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 120,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 180,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 110,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 170,
+      y: 130
+    }, {
+      type: 'arrow_run',
+      x1: 130,
+      y1: 80,
+      x2: 70,
+      y2: 60
+    }, {
+      type: 'arrow_run',
+      x1: 175,
+      y1: 130,
+      x2: 240,
+      y2: 145
+    }]
+  }
+}, {
+  id: 'seed-4',
+  name: 'Drible-slalom',
+  focus: 'Teknik',
+  duration: 10,
+  players: '2-4 pr. bane',
+  materials: '6 kegler, 1 bold pr. spiller',
+  description: 'Opstil kegler i en lige linje med 1,5m mellemrum. Spillerne dribler igennem slalombanen med skiftevis inderside og yderside. Fokus på små berøringer og hovedet oppe.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 70,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 110,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 150,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 190,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 230,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 47,
+      y: 100
+    }, {
+      type: 'arrow_dribble',
+      x1: 55,
+      y1: 100,
+      x2: 90,
+      y2: 90
+    }, {
+      type: 'arrow_dribble',
+      x1: 90,
+      y1: 90,
+      x2: 130,
+      y2: 110
+    }, {
+      type: 'arrow_dribble',
+      x1: 130,
+      y1: 110,
+      x2: 170,
+      y2: 90
+    }, {
+      type: 'arrow_dribble',
+      x1: 170,
+      y1: 90,
+      x2: 210,
+      y2: 110
+    }, {
+      type: 'arrow_dribble',
+      x1: 210,
+      y1: 110,
+      x2: 250,
+      y2: 90
+    }]
+  }
+}, {
+  id: 'seed-5',
+  name: '1v1 til mål',
+  focus: 'Spil',
+  duration: 12,
+  players: '2 + målmand',
+  materials: '2 mål, bolde, kegler',
+  description: 'To spillere står ved hver sin kegle. Træneren spiller bolden ind, og første der får fat angriber, den anden forsvarer. Skift roller. Bygger mod og afslutningsteknik.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 200,
+      y: 70
+    }, {
+      type: 'cone',
+      x: 200,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 200,
+      y: 60
+    }, {
+      type: 'player_blue',
+      x: 200,
+      y: 140
+    }, {
+      type: 'coach',
+      x: 260,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 250,
+      y: 100
+    }, {
+      type: 'arrow_pass',
+      x1: 245,
+      y1: 100,
+      x2: 165,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 195,
+      y1: 65,
+      x2: 160,
+      y2: 95
+    }, {
+      type: 'arrow_run',
+      x1: 195,
+      y1: 135,
+      x2: 160,
+      y2: 105
+    }]
+  }
+}, {
+  id: 'seed-6',
+  name: 'Firkant-spil 3v1',
+  focus: 'Spil',
+  duration: 10,
+  players: '4',
+  materials: '4 kegler, 1 bold',
+  description: 'Lav en firkant 8x8m. Tre spillere holder bolden mens én forsøger at erobre. Den der mister bolden går i midten. Fokus på korte afleveringer og tilbudninger.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 90,
+      y: 50
+    }, {
+      type: 'cone',
+      x: 210,
+      y: 50
+    }, {
+      type: 'cone',
+      x: 90,
+      y: 150
+    }, {
+      type: 'cone',
+      x: 210,
+      y: 150
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 210,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 150
+    }, {
+      type: 'player_blue',
+      x: 150,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 100,
+      y: 60
+    }, {
+      type: 'arrow_pass',
+      x1: 100,
+      y1: 60,
+      x2: 200,
+      y2: 55
+    }, {
+      type: 'arrow_pass',
+      x1: 210,
+      y1: 60,
+      x2: 100,
+      y2: 145
+    }]
+  }
+}, {
+  id: 'seed-7',
+  name: 'Stjernepas',
+  focus: 'Teknik',
+  duration: 8,
+  players: '5',
+  materials: '5 kegler, 1-2 bolde',
+  description: 'Fem kegler i en stjerneformation. Spillerne afleverer på tværs af stjernen og løber bagefter til den modtagne kegle. Fokus på bolderobring og første berøring.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 150,
+      y: 40
+    }, {
+      type: 'cone',
+      x: 240,
+      y: 90
+    }, {
+      type: 'cone',
+      x: 210,
+      y: 170
+    }, {
+      type: 'cone',
+      x: 90,
+      y: 170
+    }, {
+      type: 'cone',
+      x: 60,
+      y: 90
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 40
+    }, {
+      type: 'player_red',
+      x: 240,
+      y: 90
+    }, {
+      type: 'player_red',
+      x: 210,
+      y: 170
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 170
+    }, {
+      type: 'player_red',
+      x: 60,
+      y: 90
+    }, {
+      type: 'ball',
+      x: 156,
+      y: 45
+    }, {
+      type: 'arrow_pass',
+      x1: 156,
+      y1: 45,
+      x2: 205,
+      y2: 165
+    }, {
+      type: 'arrow_run',
+      x1: 155,
+      y1: 50,
+      x2: 200,
+      y2: 165
+    }]
+  }
+}, {
+  id: 'seed-8',
+  name: 'Hajen i havet',
+  focus: 'Teknik',
+  duration: 8,
+  players: 'Hele holdet',
+  materials: 'Kegler til afgrænsning, 1 bold pr. spiller',
+  description: 'Alle spillere dribler i et afgrænset område ("havet"). 1-2 spillere er "hajer" uden bold og forsøger at sparke andres bolde ud. Mister man bolden, bliver man også haj.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 30,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 170
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 170
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 70
+    }, {
+      type: 'ball',
+      x: 87,
+      y: 75
+    }, {
+      type: 'player_red',
+      x: 200,
+      y: 60
+    }, {
+      type: 'ball',
+      x: 207,
+      y: 65
+    }, {
+      type: 'player_red',
+      x: 100,
+      y: 140
+    }, {
+      type: 'ball',
+      x: 107,
+      y: 145
+    }, {
+      type: 'player_red',
+      x: 220,
+      y: 130
+    }, {
+      type: 'ball',
+      x: 227,
+      y: 135
+    }, {
+      type: 'player_blue',
+      x: 150,
+      y: 100,
+      label: 'H'
+    }, {
+      type: 'arrow_run',
+      x1: 145,
+      y1: 95,
+      x2: 95,
+      y2: 75
+    }]
+  }
+}, {
+  id: 'seed-9',
+  name: 'Skud-stationer',
+  focus: 'Teknik',
+  duration: 12,
+  players: 'Hele holdet',
+  materials: '2 mål, bolde, kegler',
+  description: 'Tre stationer: drible-skud, modtag-vend-skud, og 1-touch afslutning fra aflevering. Skift station hvert 4. minut. Fokus på god spark-teknik og målretning.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'zone',
+      x: 110,
+      y: 50,
+      w: 80,
+      h: 50,
+      label: '1'
+    }, {
+      type: 'zone',
+      x: 110,
+      y: 150,
+      w: 80,
+      h: 50,
+      label: '2'
+    }, {
+      type: 'zone',
+      x: 220,
+      y: 100,
+      w: 80,
+      h: 50,
+      label: '3'
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 50
+    }, {
+      type: 'ball',
+      x: 137,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 150
+    }, {
+      type: 'ball',
+      x: 137,
+      y: 150
+    }, {
+      type: 'player_red',
+      x: 240,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 247,
+      y: 100
+    }, {
+      type: 'arrow_pass',
+      x1: 130,
+      y1: 50,
+      x2: 50,
+      y2: 95
+    }, {
+      type: 'arrow_dribble',
+      x1: 130,
+      y1: 150,
+      x2: 50,
+      y2: 105
+    }]
+  }
+}, {
+  id: 'seed-10',
+  name: 'Kongespillet',
+  focus: 'Spil',
+  duration: 15,
+  players: '4v4 eller 5v5',
+  materials: '2 mål, bolde, overtrækstrøjer',
+  description: 'Almindeligt kampspil på lille bane. Mål kun gælder hvis hele holdet er over midten. Udvikler holdorganisation og frem-tilbage spil.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'goal',
+      x: 270,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 260,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 70
+    }, {
+      type: 'player_red',
+      x: 100,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 220,
+      y: 70
+    }, {
+      type: 'player_blue',
+      x: 200,
+      y: 130
+    }, {
+      type: 'player_blue',
+      x: 170,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 230,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 150,
+      y: 100
+    }]
+  }
+}, {
+  id: 'seed-11',
+  name: 'Aflevér-og-løb',
+  focus: 'Teknik',
+  duration: 8,
+  players: '2 pr. par',
+  materials: '4 kegler, 1 bold pr. par',
+  description: 'To spillere afleverer til hinanden mens de bevæger sig fremad gennem en bane. Kort aflevering, så løb foran og modtag igen. Fokus på timing og første berøring.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 50,
+      y: 60
+    }, {
+      type: 'cone',
+      x: 50,
+      y: 140
+    }, {
+      type: 'cone',
+      x: 250,
+      y: 60
+    }, {
+      type: 'cone',
+      x: 250,
+      y: 140
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 80
+    }, {
+      type: 'ball',
+      x: 78,
+      y: 85
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 130
+    }, {
+      type: 'arrow_pass',
+      x1: 80,
+      y1: 85,
+      x2: 90,
+      y2: 125
+    }, {
+      type: 'arrow_run',
+      x1: 75,
+      y1: 85,
+      x2: 145,
+      y2: 80
+    }, {
+      type: 'arrow_pass',
+      x1: 95,
+      y1: 130,
+      x2: 140,
+      y2: 80
+    }, {
+      type: 'arrow_run',
+      x1: 95,
+      y1: 130,
+      x2: 165,
+      y2: 130
+    }]
+  }
+}, {
+  id: 'seed-12',
+  name: 'Numre-spil',
+  focus: 'Spil',
+  duration: 10,
+  players: '8-10',
+  materials: '2 mål, bolde',
+  description: 'Spillerne har numre 1-5 på hvert hold. Træneren råber et nummer og de spillere løber ind på banen. Træner spiller bolden ind. Bygger reaktion og 1v1/2v2 spil.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'goal',
+      x: 270,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 260,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 30,
+      label: '1'
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 30,
+      label: '2'
+    }, {
+      type: 'player_red',
+      x: 110,
+      y: 30,
+      label: '3'
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 30,
+      label: '4'
+    }, {
+      type: 'player_blue',
+      x: 170,
+      y: 170,
+      label: '1'
+    }, {
+      type: 'player_blue',
+      x: 190,
+      y: 170,
+      label: '2'
+    }, {
+      type: 'player_blue',
+      x: 210,
+      y: 170,
+      label: '3'
+    }, {
+      type: 'player_blue',
+      x: 230,
+      y: 170,
+      label: '4'
+    }, {
+      type: 'coach',
+      x: 150,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 150,
+      y: 110
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 35,
+      x2: 130,
+      y2: 95
+    }, {
+      type: 'arrow_run',
+      x1: 190,
+      y1: 165,
+      x2: 165,
+      y2: 105
+    }]
+  }
+}, {
+  id: 'seed-13',
+  name: 'Forhindringsbane',
+  focus: 'Koordination',
+  duration: 10,
+  players: 'Hele holdet',
+  materials: 'Kegler, hækker, ringe, bolde',
+  description: 'Opstil en bane med stigeløb, hop over hækker, slalom og afslutning til mål. Spillerne kører igennem på tid. Bygger motorik, balance og kondi.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 270,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 260,
+      y: 100
+    }, {
+      type: 'zone',
+      x: 60,
+      y: 100,
+      w: 30,
+      h: 12,
+      color: 'rgba(255,255,255,0.1)'
+    }, {
+      type: 'label',
+      x: 60,
+      y: 80,
+      text: 'Stige'
+    }, {
+      type: 'cone',
+      x: 110,
+      y: 95
+    }, {
+      type: 'cone',
+      x: 130,
+      y: 95
+    }, {
+      type: 'cone',
+      x: 150,
+      y: 95
+    }, {
+      type: 'label',
+      x: 130,
+      y: 80,
+      text: 'Hop'
+    }, {
+      type: 'cone',
+      x: 175,
+      y: 85
+    }, {
+      type: 'cone',
+      x: 195,
+      y: 115
+    }, {
+      type: 'cone',
+      x: 215,
+      y: 85
+    }, {
+      type: 'label',
+      x: 195,
+      y: 70,
+      text: 'Slalom'
+    }, {
+      type: 'player_red',
+      x: 35,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 45,
+      y1: 100,
+      x2: 55,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 75,
+      y1: 100,
+      x2: 105,
+      y2: 100
+    }, {
+      type: 'arrow_dribble',
+      x1: 165,
+      y1: 100,
+      x2: 240,
+      y2: 100
+    }]
+  }
+}, {
+  id: 'seed-14',
+  name: 'Spil-til-zone',
+  focus: 'Spil',
+  duration: 12,
+  players: '4v4',
+  materials: 'Kegler til zoner, bolde',
+  description: 'I stedet for mål skal holdet drible bolden ind i modstanderens zone for at score. Fremmer dribling, udfordring 1v1 og blik for spillet fremad.',
+  diagram: {
+    elements: [{
+      type: 'zone',
+      x: 40,
+      y: 100,
+      w: 30,
+      h: 120,
+      color: 'rgba(220,38,38,0.2)'
+    }, {
+      type: 'zone',
+      x: 260,
+      y: 100,
+      w: 30,
+      h: 120,
+      color: 'rgba(37,99,235,0.2)'
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 70
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 170,
+      y: 80
+    }, {
+      type: 'player_blue',
+      x: 130,
+      y: 60
+    }, {
+      type: 'player_blue',
+      x: 170,
+      y: 130
+    }, {
+      type: 'player_blue',
+      x: 210,
+      y: 80
+    }, {
+      type: 'player_blue',
+      x: 210,
+      y: 130
+    }, {
+      type: 'ball',
+      x: 175,
+      y: 80
+    }, {
+      type: 'arrow_dribble',
+      x1: 175,
+      y1: 80,
+      x2: 245,
+      y2: 95
+    }]
+  }
+}, {
+  id: 'seed-15',
+  name: 'Opvarmnings-tag',
+  focus: 'Koordination',
+  duration: 6,
+  players: 'Hele holdet',
+  materials: 'Kegler til afgrænsning',
+  description: 'Klassisk fangeleg i et afgrænset område. 2 fangere. Bliver man fanget, fryser man indtil en holdkammerat krydrer mellem benene. God opvarmning der bygger pulsen op med leg.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 30,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 30
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 170
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 170
+    }, {
+      type: 'player_blue',
+      x: 100,
+      y: 80,
+      label: 'F'
+    }, {
+      type: 'player_blue',
+      x: 220,
+      y: 130,
+      label: 'F'
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 60
+    }, {
+      type: 'player_red',
+      x: 180,
+      y: 110
+    }, {
+      type: 'player_red',
+      x: 240,
+      y: 70
+    }, {
+      type: 'arrow_run',
+      x1: 110,
+      y1: 80,
+      x2: 145,
+      y2: 65
+    }, {
+      type: 'arrow_run',
+      x1: 215,
+      y1: 125,
+      x2: 185,
+      y2: 115
+    }]
+  }
+},
+// ----- TEKNIK -----
+{
+  id: 'seed-16',
+  name: 'Inderside-pasning parvis',
+  focus: 'Teknik',
+  duration: 8,
+  players: '2 pr. par',
+  materials: '2 kegler + 1 bold pr. par',
+  description: 'Parvis overfor hinanden med 4-5 m mellem. Aflever bolden frem og tilbage med inderside. Fokus: støttefod peger mod makker, låst fodled, ramme på vrist eller midt-inderside. Variation: kun højre fod, kun venstre fod, så modtag-vend-aflevér.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 80,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 220,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 92,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 220,
+      y: 100
+    }, {
+      type: 'arrow_pass',
+      x1: 95,
+      y1: 100,
+      x2: 210,
+      y2: 100
+    }, {
+      type: 'arrow_pass',
+      x1: 210,
+      y1: 110,
+      x2: 95,
+      y2: 110,
+      color: '#fff'
+    }]
+  }
+}, {
+  id: 'seed-17',
+  name: 'Vendingsstafet',
+  focus: 'Teknik',
+  duration: 10,
+  players: '2-3 pr. hold',
+  materials: '4 kegler pr. bane, 1 bold pr. hold',
+  description: 'Banen har en vendekegle ca. 8 m fremme. Spillerne dribler frem til keglen, vender med fodsål eller inderside og dribler retur. Næste spiller fortsætter. Fokus på god vending med lav krop og bolden tæt på.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 50,
+      y: 80
+    }, {
+      type: 'cone',
+      x: 50,
+      y: 120
+    }, {
+      type: 'cone',
+      x: 220,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 65,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 73,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 80
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 120
+    }, {
+      type: 'arrow_dribble',
+      x1: 80,
+      y1: 100,
+      x2: 210,
+      y2: 95
+    }, {
+      type: 'arrow_dribble',
+      x1: 215,
+      y1: 110,
+      x2: 90,
+      y2: 115
+    }]
+  }
+}, {
+  id: 'seed-18',
+  name: 'Boldjonglering',
+  focus: 'Teknik',
+  duration: 6,
+  players: '1 pr. spiller',
+  materials: '1 bold pr. spiller',
+  description: 'Hver spiller jonglerer med bolden. Start med at lade den hoppe én gang før hvert touch. Tæl højeste antal i træk. Variation: kun højre fod, kun venstre, lår, hoved. God til boldfølelse og koncentration.',
+  diagram: {
+    elements: [{
+      type: 'player_red',
+      x: 80,
+      y: 70
+    }, {
+      type: 'ball',
+      x: 80,
+      y: 55
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 70
+    }, {
+      type: 'ball',
+      x: 150,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 220,
+      y: 70
+    }, {
+      type: 'ball',
+      x: 220,
+      y: 60
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 140
+    }, {
+      type: 'ball',
+      x: 80,
+      y: 125
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 140
+    }, {
+      type: 'ball',
+      x: 150,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 220,
+      y: 140
+    }, {
+      type: 'ball',
+      x: 220,
+      y: 120
+    }]
+  }
+},
+// ----- SPIL -----
+{
+  id: 'seed-19',
+  name: '2v2 til mål',
+  focus: 'Spil',
+  duration: 12,
+  players: '4 + målmænd',
+  materials: '2 mål, bolde',
+  description: 'To mod to på lille bane med to mål. Træneren spiller bolden ind. Spillerne skal støtte hinanden og finde frie rum. Fokus på samspil, opbakning og hurtigt til afslutning.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'goal',
+      x: 270,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 260,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 110,
+      y: 80
+    }, {
+      type: 'player_red',
+      x: 110,
+      y: 120
+    }, {
+      type: 'player_blue',
+      x: 190,
+      y: 80
+    }, {
+      type: 'player_blue',
+      x: 190,
+      y: 120
+    }, {
+      type: 'ball',
+      x: 150,
+      y: 100
+    }, {
+      type: 'coach',
+      x: 150,
+      y: 40
+    }, {
+      type: 'arrow_pass',
+      x1: 150,
+      y1: 50,
+      x2: 115,
+      y2: 85
+    }]
+  }
+}, {
+  id: 'seed-20',
+  name: 'Possession 4v2',
+  focus: 'Spil',
+  duration: 10,
+  players: '6',
+  materials: '4 kegler, 1 bold',
+  description: 'Lav et område 10x10 m. Fire spillere holder bolden mens to forsøger at erobre. Den der mister bolden skifter til midten. Fokus: åbent kropsstilling, kort aflevering, tilbudninger.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 70,
+      y: 50
+    }, {
+      type: 'cone',
+      x: 230,
+      y: 50
+    }, {
+      type: 'cone',
+      x: 70,
+      y: 150
+    }, {
+      type: 'cone',
+      x: 230,
+      y: 150
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 230,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 70,
+      y: 150
+    }, {
+      type: 'player_red',
+      x: 230,
+      y: 150
+    }, {
+      type: 'player_blue',
+      x: 130,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 170,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 80,
+      y: 60
+    }, {
+      type: 'arrow_pass',
+      x1: 80,
+      y1: 60,
+      x2: 220,
+      y2: 55
+    }, {
+      type: 'arrow_pass',
+      x1: 230,
+      y1: 60,
+      x2: 80,
+      y2: 145
+    }]
+  }
+}, {
+  id: 'seed-21',
+  name: '4-mål spil',
+  focus: 'Spil',
+  duration: 12,
+  players: '6-8',
+  materials: '8 kegler (4 keglemål)',
+  description: 'I stedet for 2 store mål er der 4 keglemål - to pr. hold langs siderne. Holdet kan score i begge sine mål. Tvinger spillerne til at kigge op og spille på den åbne side.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 30,
+      y: 60
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 100
+    }, {
+      type: 'label',
+      x: 18,
+      y: 82,
+      text: 'A',
+      size: 5
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 120
+    }, {
+      type: 'cone',
+      x: 30,
+      y: 160
+    }, {
+      type: 'label',
+      x: 18,
+      y: 142,
+      text: 'A',
+      size: 5
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 60
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 100
+    }, {
+      type: 'label',
+      x: 282,
+      y: 82,
+      text: 'B',
+      size: 5
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 120
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 160
+    }, {
+      type: 'label',
+      x: 282,
+      y: 142,
+      text: 'B',
+      size: 5
+    }, {
+      type: 'player_red',
+      x: 100,
+      y: 70
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 130,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 200,
+      y: 70
+    }, {
+      type: 'player_blue',
+      x: 210,
+      y: 130
+    }, {
+      type: 'player_blue',
+      x: 170,
+      y: 100
+    }, {
+      type: 'ball',
+      x: 145,
+      y: 100
+    }]
+  }
+},
+// ----- KOORDINATION -----
+{
+  id: 'seed-22',
+  name: 'Stigeløb',
+  focus: 'Koordination',
+  duration: 8,
+  players: '2-3 pr. stige',
+  materials: '1-2 koordinationsstiger',
+  description: 'Klassiske stige-mønstre: 1-fod-pr-felt, 2-fødder-pr-felt, ind-ud sidelæns, høje knæ. Skift mønster hver omgang. Fokus på fodisætning, hurtig fodfrekvens og god kropsholdning.',
+  diagram: {
+    elements: [{
+      type: 'zone',
+      x: 80,
+      y: 100,
+      w: 60,
+      h: 18,
+      color: 'rgba(255,255,255,0.15)'
+    }, {
+      type: 'label',
+      x: 80,
+      y: 78,
+      text: 'Stige',
+      size: 5
+    }, {
+      type: 'zone',
+      x: 200,
+      y: 100,
+      w: 60,
+      h: 18,
+      color: 'rgba(255,255,255,0.15)'
+    }, {
+      type: 'label',
+      x: 200,
+      y: 78,
+      text: 'Stige',
+      size: 5
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 160,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 30,
+      y: 80
+    }, {
+      type: 'player_red',
+      x: 150,
+      y: 80
+    }, {
+      type: 'arrow_run',
+      x1: 50,
+      y1: 100,
+      x2: 110,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 170,
+      y1: 100,
+      x2: 230,
+      y2: 100
+    }]
+  }
+}, {
+  id: 'seed-23',
+  name: 'Reaktionsstart',
+  focus: 'Koordination',
+  duration: 7,
+  players: '4-6 pr. hold',
+  materials: '4 kegler',
+  description: 'To rækker med 5 m mellem. Spillerne sidder/ligger/står med ryggen til. Træneren råber "GO!" eller laver et lyd-signal. Første der rejser sig og rører forreste kegle vinder. Variation: ligge på maven, sidde på numsen, stå med lukkede øjne.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 220,
+      y: 70
+    }, {
+      type: 'cone',
+      x: 220,
+      y: 130
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 70
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 130
+    }, {
+      type: 'player_blue',
+      x: 60,
+      y: 70
+    }, {
+      type: 'player_blue',
+      x: 60,
+      y: 130
+    }, {
+      type: 'coach',
+      x: 150,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 70,
+      x2: 210,
+      y2: 70
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 130,
+      x2: 210,
+      y2: 130
+    }]
+  }
+}, {
+  id: 'seed-24',
+  name: 'Kropskontrol-bane',
+  focus: 'Koordination',
+  duration: 10,
+  players: 'Hele holdet',
+  materials: 'Kegler, hækker, ringe, balancestang hvis muligt',
+  description: 'Stationer rundt om: gå på line, hop på et ben gennem ringe, sidelæns over hækker, krybe under båre. Hver station 30 sek, så skift. Bygger balance, koordination og kropsforståelse.',
+  diagram: {
+    elements: [{
+      type: 'zone',
+      x: 60,
+      y: 60,
+      w: 50,
+      h: 30,
+      color: 'rgba(16,185,129,0.15)'
+    }, {
+      type: 'label',
+      x: 60,
+      y: 40,
+      text: 'Balance',
+      size: 5
+    }, {
+      type: 'zone',
+      x: 150,
+      y: 60,
+      w: 50,
+      h: 30,
+      color: 'rgba(56,189,248,0.15)'
+    }, {
+      type: 'label',
+      x: 150,
+      y: 40,
+      text: 'Ringe',
+      size: 5
+    }, {
+      type: 'zone',
+      x: 240,
+      y: 60,
+      w: 50,
+      h: 30,
+      color: 'rgba(251,191,36,0.15)'
+    }, {
+      type: 'label',
+      x: 240,
+      y: 40,
+      text: 'Hække',
+      size: 5
+    }, {
+      type: 'zone',
+      x: 100,
+      y: 140,
+      w: 50,
+      h: 30,
+      color: 'rgba(220,38,38,0.15)'
+    }, {
+      type: 'label',
+      x: 100,
+      y: 175,
+      text: 'Krybe',
+      size: 5
+    }, {
+      type: 'zone',
+      x: 200,
+      y: 140,
+      w: 50,
+      h: 30,
+      color: 'rgba(168,85,247,0.15)'
+    }, {
+      type: 'label',
+      x: 200,
+      y: 175,
+      text: 'Hop',
+      size: 5
+    }, {
+      type: 'player_red',
+      x: 30,
+      y: 100
+    }]
+  }
+}, {
+  id: 'seed-25',
+  name: 'Spejling parvis',
+  focus: 'Koordination',
+  duration: 6,
+  players: '2 pr. par',
+  materials: 'Ingen',
+  description: 'Spillerne står overfor hinanden. Den ene er "leder" og laver bevægelser - hop, drej, hænder i vejret, knæløft. Den anden spejler bevægelserne. Skift leder hvert 30. sekund. God til reaktion og kropskontrol.',
+  diagram: {
+    elements: [{
+      type: 'player_red',
+      x: 100,
+      y: 100
+    }, {
+      type: 'player_blue',
+      x: 200,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 110,
+      y1: 90,
+      x2: 190,
+      y2: 90,
+      color: '#fbbf24'
+    }, {
+      type: 'arrow_run',
+      x1: 190,
+      y1: 110,
+      x2: 110,
+      y2: 110,
+      color: '#fbbf24'
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 50
+    }, {
+      type: 'player_blue',
+      x: 220,
+      y: 50
+    }, {
+      type: 'player_red',
+      x: 80,
+      y: 150
+    }, {
+      type: 'player_blue',
+      x: 220,
+      y: 150
+    }]
+  }
+},
+// ----- PLYO -----
+{
+  id: 'seed-26',
+  name: 'Hop på begge ben',
+  focus: 'Plyo',
+  duration: 5,
+  players: 'Hele holdet',
+  materials: '6-8 kegler eller flade hække',
+  description: 'Lave kegler eller flade hække i en linje. Spillerne hopper over hver med begge ben samlet. Land blødt med bøjede knæ - "lyd som en kat". 3 sæt af 6-8 hop med pause. Fokus på god landing, IKKE højde.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 70,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 110,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 150,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 190,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 230,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 50,
+      y1: 95,
+      x2: 65,
+      y2: 92
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 92,
+      x2: 105,
+      y2: 92
+    }, {
+      type: 'arrow_run',
+      x1: 130,
+      y1: 92,
+      x2: 145,
+      y2: 92
+    }, {
+      type: 'arrow_run',
+      x1: 170,
+      y1: 92,
+      x2: 185,
+      y2: 92
+    }, {
+      type: 'arrow_run',
+      x1: 210,
+      y1: 92,
+      x2: 225,
+      y2: 92
+    }]
+  }
+}, {
+  id: 'seed-27',
+  name: 'Sidelæns hop',
+  focus: 'Plyo',
+  duration: 5,
+  players: 'Hele holdet',
+  materials: '4-6 kegler',
+  description: 'Kegler i en linje. Spillerne hopper sidelæns over hver kegle med begge ben - frem og tilbage. 2 sæt af 8 hop. Bygger lateral kraft og smidighed - vigtig for hurtige retningsskift i kamp.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 90,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 130,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 170,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 210,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 90,
+      y: 70
+    }, {
+      type: 'arrow_run',
+      x1: 90,
+      y1: 80,
+      x2: 90,
+      y2: 130,
+      color: '#fbbf24'
+    }, {
+      type: 'arrow_run',
+      x1: 130,
+      y1: 130,
+      x2: 130,
+      y2: 75,
+      color: '#fbbf24'
+    }, {
+      type: 'arrow_run',
+      x1: 170,
+      y1: 80,
+      x2: 170,
+      y2: 130,
+      color: '#fbbf24'
+    }]
+  }
+}, {
+  id: 'seed-28',
+  name: 'Lange spring',
+  focus: 'Plyo',
+  duration: 6,
+  players: '3-4 pr. række',
+  materials: 'Kegler eller streg som markør',
+  description: 'Spillerne laver længdespring fra stående stilling - så langt som muligt. Land blødt på begge ben. 5 spring pr. spiller, mål gerne hvor langt. Bygger eksplosivitet i benene - vigtig for sprint og acceleration.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 60,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 240,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 75,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 85,
+      y1: 100,
+      x2: 130,
+      y2: 95
+    }, {
+      type: 'arrow_run',
+      x1: 140,
+      y1: 95,
+      x2: 185,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 195,
+      y1: 100,
+      x2: 235,
+      y2: 100
+    }, {
+      type: 'label',
+      x: 150,
+      y: 70,
+      text: '3 lange spring',
+      size: 6
+    }]
+  }
+}, {
+  id: 'seed-29',
+  name: 'Hop på et ben',
+  focus: 'Plyo',
+  duration: 5,
+  players: 'Hele holdet',
+  materials: '4-5 kegler eller ringe',
+  description: 'Spillerne hopper fra kegle til kegle på ét ben - 5 hop på højre, 5 på venstre. Fokus på balance ved landing og at holde knæet pegende fremad. Stop hvis spilleren vakler. Styrker enkeltbensstabilitet.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 70,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 120,
+      y: 90
+    }, {
+      type: 'cone',
+      x: 170,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 220,
+      y: 90
+    }, {
+      type: 'player_red',
+      x: 40,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 50,
+      y1: 100,
+      x2: 65,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 80,
+      y1: 95,
+      x2: 115,
+      y2: 90
+    }, {
+      type: 'arrow_run',
+      x1: 130,
+      y1: 95,
+      x2: 165,
+      y2: 100
+    }, {
+      type: 'arrow_run',
+      x1: 180,
+      y1: 95,
+      x2: 215,
+      y2: 90
+    }]
+  }
+}, {
+  id: 'seed-30',
+  name: 'Skater-hop',
+  focus: 'Plyo',
+  duration: 5,
+  players: 'Hele holdet',
+  materials: '2 kegler pr. spiller',
+  description: 'To kegler 1-1,5 m fra hinanden. Spilleren hopper sidelæns fra ben til ben mellem keglerne, som en skøjteløber. Lander på modsatte ben. 8-10 hop. God til lateral eksplosivitet og balance.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 100,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 200,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 100,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 110,
+      y1: 95,
+      x2: 190,
+      y2: 95,
+      color: '#fbbf24'
+    }, {
+      type: 'arrow_run',
+      x1: 195,
+      y1: 110,
+      x2: 105,
+      y2: 110,
+      color: '#fbbf24'
+    }, {
+      type: 'label',
+      x: 150,
+      y: 70,
+      text: 'Skater-hop',
+      size: 6
+    }, {
+      type: 'label',
+      x: 150,
+      y: 145,
+      text: 'Land på modsat ben',
+      size: 4
+    }]
+  }
+}, {
+  id: 'seed-31',
+  name: 'Tigerspring',
+  focus: 'Plyo',
+  duration: 6,
+  players: 'Hele holdet',
+  materials: 'Kegler eller streg',
+  description: 'Hop frem fra stående stilling og land i lav siddende stilling - som en tiger der lander på en gren. Hold balancen 2 sek, rejs op, hop igen. 6 hop pr. spiller. Bygger kraft og kontrolleret landing - vigtig for skadeforebyggelse.',
+  diagram: {
+    elements: [{
+      type: 'cone',
+      x: 60,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 130,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 200,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 270,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 60,
+      y: 100
+    }, {
+      type: 'arrow_run',
+      x1: 70,
+      y1: 95,
+      x2: 125,
+      y2: 90
+    }, {
+      type: 'label',
+      x: 95,
+      y: 75,
+      text: 'Hop',
+      size: 5
+    }, {
+      type: 'label',
+      x: 130,
+      y: 120,
+      text: 'Hold 2 sek',
+      size: 4
+    }, {
+      type: 'arrow_run',
+      x1: 140,
+      y1: 95,
+      x2: 195,
+      y2: 90
+    }, {
+      type: 'arrow_run',
+      x1: 210,
+      y1: 95,
+      x2: 265,
+      y2: 90
+    }]
+  }
+}, {
+  id: 'seed-32',
+  name: 'Hop og afslut',
+  focus: 'Plyo',
+  duration: 8,
+  players: '4-6 + målmand',
+  materials: '4 kegler, mål, bolde',
+  description: 'Spilleren hopper over 3 lave kegler, modtager bolden fra træneren og afslutter på mål med det samme. Kombinerer plyo med teknik - lærer kroppen at producere kraft umiddelbart efter landing. 5 forsøg pr. spiller.',
+  diagram: {
+    elements: [{
+      type: 'goal',
+      x: 30,
+      y: 100
+    }, {
+      type: 'goalkeeper',
+      x: 40,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 130,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 160,
+      y: 100
+    }, {
+      type: 'cone',
+      x: 190,
+      y: 100
+    }, {
+      type: 'player_red',
+      x: 240,
+      y: 100
+    }, {
+      type: 'coach',
+      x: 240,
+      y: 50
+    }, {
+      type: 'ball',
+      x: 240,
+      y: 60
+    }, {
+      type: 'arrow_run',
+      x1: 230,
+      y1: 100,
+      x2: 200,
+      y2: 95
+    }, {
+      type: 'arrow_run',
+      x1: 180,
+      y1: 95,
+      x2: 110,
+      y2: 100
+    }, {
+      type: 'arrow_pass',
+      x1: 240,
+      y1: 65,
+      x2: 110,
+      y2: 105
+    }, {
+      type: 'arrow_run',
+      x1: 100,
+      y1: 100,
+      x2: 50,
+      y2: 100,
+      color: '#fbbf24'
+    }]
+  }
+}];
+const FOCUS_COLORS = {
+  'Teknik': {
+    bg: 'bg-emerald-500/10',
+    text: 'text-emerald-400',
+    border: 'border-emerald-500/30',
+    dot: 'bg-emerald-400'
+  },
+  'Spil': {
+    bg: 'bg-amber-500/10',
+    text: 'text-amber-400',
+    border: 'border-amber-500/30',
+    dot: 'bg-amber-400'
+  },
+  'Koordination': {
+    bg: 'bg-sky-500/10',
+    text: 'text-sky-400',
+    border: 'border-sky-500/30',
+    dot: 'bg-sky-400'
+  },
+  'Plyo': {
+    bg: 'bg-fuchsia-500/10',
+    text: 'text-fuchsia-400',
+    border: 'border-fuchsia-500/30',
+    dot: 'bg-fuchsia-400'
+  },
+  'Andet': {
+    bg: 'bg-zinc-500/10',
+    text: 'text-zinc-400',
+    border: 'border-zinc-500/30',
+    dot: 'bg-zinc-400'
+  }
+};
+const STORAGE_KEY = 'ovelsesbank-data-v2';
+
+/* =========================================================
+   HOVEDKOMPONENT
+   ========================================================= */
+
+function OvelsesBank() {
+  const [exercises, setExercises] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [view, setView] = useState('katalog');
+  const [showForm, setShowForm] = useState(false);
+  const [editingExercise, setEditingExercise] = useState(null);
+  const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
+  const [expandedId, setExpandedId] = useState(null);
+  const [expandedHistoryId, setExpandedHistoryId] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    (async () => {
+      try {
+        const result = await window.storage.get(STORAGE_KEY);
+        if (result && result.value) {
+          const data = JSON.parse(result.value);
+          if (!data.exercises || data.exercises.length === 0) {
+            setExercises(SEED_EXERCISES);
+          } else {
+            const customs = data.exercises.filter(e => e.custom);
+            setExercises([...SEED_EXERCISES, ...customs]);
+          }
+          setSelectedIds(data.selectedIds || []);
+          setHistory(data.history || []);
+        } else {
+          setExercises(SEED_EXERCISES);
+        }
+      } catch {
+        setExercises(SEED_EXERCISES);
+      }
+      setLoaded(true);
+    })();
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    (async () => {
+      try {
+        await window.storage.set(STORAGE_KEY, JSON.stringify({
+          exercises,
+          selectedIds,
+          history
+        }));
+      } catch (e) {
+        console.error('Save failed', e);
+      }
+    })();
+  }, [exercises, selectedIds, history, loaded]);
+  const showToast = msg => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
+  };
+  const toggleSelect = id => {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  const addExercise = ex => {
+    if (editingExercise) {
+      setExercises(prev => prev.map(e => e.id === editingExercise.id ? {
+        ...e,
+        ...ex
+      } : e));
+      setEditingExercise(null);
+    } else {
+      setExercises(prev => [...prev, {
+        ...ex,
+        id: `custom-${Date.now()}`,
+        custom: true
+      }]);
+    }
+    setShowForm(false);
+  };
+  const startEdit = ex => {
+    setEditingExercise(ex);
+    setShowForm(true);
+  };
+  const deleteExercise = id => {
+    setExercises(prev => prev.filter(e => e.id !== id));
+    setSelectedIds(prev => prev.filter(x => x !== id));
+  };
+  const clearSession = () => setSelectedIds([]);
+  const saveSessionToHistory = ({
+    date,
+    title,
+    notes
+  }) => {
+    const session = {
+      id: `session-${Date.now()}`,
+      date,
+      title: title.trim() || 'Træning',
+      notes: notes.trim(),
+      exercises: selectedExercises.map(e => ({
+        name: e.name,
+        focus: e.focus,
+        duration: e.duration,
+        players: e.players,
+        materials: e.materials,
+        description: e.description
+      })),
+      totalDuration,
+      savedAt: new Date().toISOString()
+    };
+    setHistory(prev => [session, ...prev]);
+    setSelectedIds([]);
+    setShowSaveDialog(false);
+    setView('historik');
+    showToast('Session gemt i historikken');
+  };
+  const deleteHistorySession = id => setHistory(prev => prev.filter(s => s.id !== id));
+  const reuseSession = session => {
+    const matchedIds = session.exercises.map(se => exercises.find(e => e.name === se.name)?.id).filter(Boolean);
+    setSelectedIds(matchedIds);
+    setView('session');
+    showToast(matchedIds.length < session.exercises.length ? `${matchedIds.length}/${session.exercises.length} øvelser fundet` : 'Session genbrugt');
+  };
+  const selectedExercises = selectedIds.map(id => exercises.find(e => e.id === id)).filter(Boolean);
+  const totalDuration = selectedExercises.reduce((sum, e) => sum + (Number(e.duration) || 0), 0);
+  return /*#__PURE__*/React.createElement("div", {
+    className: "min-h-screen bg-zinc-950 text-zinc-100",
+    style: {
+      fontFamily: "'Inter', system-ui, sans-serif"
+    }
+  }, /*#__PURE__*/React.createElement("style", null, `
+        @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap');
+        .display-font { font-family: 'Bebas Neue', sans-serif; letter-spacing: 0.02em; }
+        .field-bg {
+          background-image: linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+          background-size: 40px 40px;
+        }
+      `), /*#__PURE__*/React.createElement("header", {
+    className: "sticky top-0 z-40 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "max-w-3xl mx-auto px-4 py-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between mb-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-10 h-10 rounded-lg bg-emerald-500 flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement(Dumbbell, {
+    className: "w-5 h-5 text-zinc-950",
+    strokeWidth: 2.5
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h1", {
+    className: "display-font text-2xl leading-none"
+  }, "\xD8VELSESBANK"), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-zinc-500 mt-0.5"
+  }, "U9 \xB7 Katalog, planl\xE6gning & historik"))), /*#__PURE__*/React.createElement("button", {
+    onClick: () => setShowLegend(true),
+    className: "w-9 h-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center text-zinc-400 hover:text-emerald-400 transition-colors",
+    "aria-label": "Symbolforklaring"
+  }, /*#__PURE__*/React.createElement(HelpCircle, {
+    className: "w-5 h-5"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-1 bg-zinc-900 p-1 rounded-lg"
+  }, /*#__PURE__*/React.createElement(TabButton, {
+    active: view === 'katalog',
+    onClick: () => setView('katalog'),
+    icon: /*#__PURE__*/React.createElement(BookOpen, {
+      className: "w-4 h-4"
+    }),
+    label: "Katalog",
+    badge: exercises.length
+  }), /*#__PURE__*/React.createElement(TabButton, {
+    active: view === 'session',
+    onClick: () => setView('session'),
+    icon: /*#__PURE__*/React.createElement(ClipboardList, {
+      className: "w-4 h-4"
+    }),
+    label: "Dagens",
+    badge: selectedIds.length || null,
+    accent: true
+  }), /*#__PURE__*/React.createElement(TabButton, {
+    active: view === 'historik',
+    onClick: () => setView('historik'),
+    icon: /*#__PURE__*/React.createElement(History, {
+      className: "w-4 h-4"
+    }),
+    label: "Afholdte",
+    badge: history.length || null
+  })))), /*#__PURE__*/React.createElement("main", {
+    className: "max-w-3xl mx-auto px-4 py-6 pb-24"
+  }, !loaded ? /*#__PURE__*/React.createElement("div", {
+    className: "text-center text-zinc-500 py-12"
+  }, "Indl\xE6ser\u2026") : view === 'katalog' ? /*#__PURE__*/React.createElement(KatalogView, {
+    exercises: exercises,
+    selectedIds: selectedIds,
+    toggleSelect: toggleSelect,
+    deleteExercise: deleteExercise,
+    startEdit: startEdit,
+    expandedId: expandedId,
+    setExpandedId: setExpandedId,
+    onShowLegend: () => setShowLegend(true)
+  }) : view === 'session' ? /*#__PURE__*/React.createElement(SessionView, {
+    selectedExercises: selectedExercises,
+    totalDuration: totalDuration,
+    toggleSelect: toggleSelect,
+    clearSession: clearSession,
+    onGoToCatalog: () => setView('katalog'),
+    onSaveSession: () => setShowSaveDialog(true)
+  }) : /*#__PURE__*/React.createElement(HistorikView, {
+    history: history,
+    expandedId: expandedHistoryId,
+    setExpandedId: setExpandedHistoryId,
+    onDelete: deleteHistorySession,
+    onReuse: reuseSession
+  })), view === 'katalog' && !showForm && /*#__PURE__*/React.createElement("button", {
+    onClick: () => {
+      setEditingExercise(null);
+      setShowForm(true);
+    },
+    className: "fixed bottom-6 right-6 w-14 h-14 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-full shadow-2xl shadow-emerald-500/30 flex items-center justify-center transition-all hover:scale-105 active:scale-95",
+    "aria-label": "Ny \xF8velse"
+  }, /*#__PURE__*/React.createElement(Plus, {
+    className: "w-6 h-6",
+    strokeWidth: 2.5
+  })), showForm && /*#__PURE__*/React.createElement(ExerciseForm, {
+    existing: editingExercise,
+    onSave: addExercise,
+    onCancel: () => {
+      setShowForm(false);
+      setEditingExercise(null);
+    },
+    onShowLegend: () => setShowLegend(true)
+  }), showSaveDialog && /*#__PURE__*/React.createElement(SaveSessionDialog, {
+    onSave: saveSessionToHistory,
+    onCancel: () => setShowSaveDialog(false),
+    exerciseCount: selectedExercises.length,
+    totalDuration: totalDuration
+  }), showLegend && /*#__PURE__*/React.createElement(LegendModal, {
+    onClose: () => setShowLegend(false)
+  }), toast && /*#__PURE__*/React.createElement("div", {
+    className: "fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-zinc-100 text-zinc-950 px-4 py-2.5 rounded-lg text-sm font-medium shadow-2xl"
+  }, toast));
+}
+function TabButton({
+  active,
+  onClick,
+  icon,
+  label,
+  badge,
+  accent
+}) {
+  return /*#__PURE__*/React.createElement("button", {
+    onClick: onClick,
+    className: `flex-1 flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-md text-sm font-semibold transition-all ${active ? 'bg-zinc-800 text-emerald-400 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'}`
+  }, icon, /*#__PURE__*/React.createElement("span", null, label), badge != null && /*#__PURE__*/React.createElement("span", {
+    className: `text-xs px-1.5 py-0.5 rounded font-bold ${accent ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-700 text-zinc-300'}`
+  }, badge));
+}
+function KatalogView({
+  exercises,
+  selectedIds,
+  toggleSelect,
+  deleteExercise,
+  startEdit,
+  expandedId,
+  setExpandedId,
+  onShowLegend
+}) {
+  const [filter, setFilter] = useState('Alle');
+  const focuses = ['Alle', 'Teknik', 'Spil', 'Koordination', 'Plyo', 'Andet'];
+  const filtered = filter === 'Alle' ? exercises : exercises.filter(e => e.focus === filter);
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", {
+    onClick: onShowLegend,
+    className: "w-full mb-4 flex items-center justify-between bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl px-4 py-3 text-left transition-colors"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement(HelpCircle, {
+    className: "w-5 h-5 text-emerald-400"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "text-sm font-semibold text-zinc-100"
+  }, "Symbolforklaring"), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500"
+  }, "Kegler, spillere, pile m.fl."))), /*#__PURE__*/React.createElement(ChevronRight, {
+    className: "w-5 h-5 text-zinc-600"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2 mb-5 overflow-x-auto pb-1 -mx-4 px-4"
+  }, focuses.map(f => /*#__PURE__*/React.createElement("button", {
+    key: f,
+    onClick: () => setFilter(f),
+    className: `shrink-0 px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${filter === f ? 'bg-emerald-500 text-zinc-950 border-emerald-500' : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700'}`
+  }, f))), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2"
+  }, filtered.map(ex => {
+    const selected = selectedIds.includes(ex.id);
+    const expanded = expandedId === ex.id;
+    const colors = FOCUS_COLORS[ex.focus] || FOCUS_COLORS['Andet'];
+    return /*#__PURE__*/React.createElement("div", {
+      key: ex.id,
+      className: `rounded-xl border transition-all overflow-hidden ${selected ? 'bg-emerald-500/5 border-emerald-500/50' : 'bg-zinc-900 border-zinc-800'}`
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-stretch"
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => toggleSelect(ex.id),
+      className: `shrink-0 w-14 flex items-center justify-center border-r transition-all ${selected ? 'bg-emerald-500/10 border-emerald-500/30' : 'border-zinc-800 hover:bg-zinc-800/50'}`,
+      "aria-label": selected ? 'Fjern fra dagens' : 'Tilføj til dagens'
+    }, /*#__PURE__*/React.createElement("div", {
+      className: `w-7 h-7 rounded-md border-2 flex items-center justify-center transition-all ${selected ? 'bg-emerald-500 border-emerald-500' : 'border-zinc-700'}`
+    }, selected && /*#__PURE__*/React.createElement(Check, {
+      className: "w-4 h-4 text-zinc-950",
+      strokeWidth: 3
+    }))), /*#__PURE__*/React.createElement("button", {
+      onClick: () => setExpandedId(expanded ? null : ex.id),
+      className: "flex-1 text-left p-4 flex items-start gap-3 min-w-0"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex-1 min-w-0"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-2 flex-wrap mb-1"
+    }, /*#__PURE__*/React.createElement("h3", {
+      className: "font-semibold text-zinc-100"
+    }, ex.name), ex.custom && /*#__PURE__*/React.createElement("span", {
+      className: "text-[10px] uppercase tracking-wider bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
+    }, "Egen")), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-3 text-xs text-zinc-500 flex-wrap"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: `inline-flex items-center gap-1.5 ${colors.text}`
+    }, /*#__PURE__*/React.createElement("span", {
+      className: `w-1.5 h-1.5 rounded-full ${colors.dot}`
+    }), ex.focus), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Clock, {
+      className: "w-3 h-3"
+    }), ex.duration, " min"), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Users, {
+      className: "w-3 h-3"
+    }), ex.players))), /*#__PURE__*/React.createElement(ChevronRight, {
+      className: `w-5 h-5 text-zinc-600 shrink-0 transition-transform mt-1 ${expanded ? 'rotate-90' : ''}`
+    }))), expanded && /*#__PURE__*/React.createElement("div", {
+      className: "px-4 pb-4 pt-1 border-t border-zinc-800/50"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "space-y-3 text-sm"
+    }, ex.diagram && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] uppercase tracking-wider text-zinc-500 mb-2"
+    }, "Opstilling"), /*#__PURE__*/React.createElement(PitchDiagram, {
+      diagram: ex.diagram
+    })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] uppercase tracking-wider text-zinc-500 mb-1 flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Package, {
+      className: "w-3 h-3"
+    }), " Materialer"), /*#__PURE__*/React.createElement("p", {
+      className: "text-zinc-300"
+    }, ex.materials)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] uppercase tracking-wider text-zinc-500 mb-1 flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Target, {
+      className: "w-3 h-3"
+    }), " Beskrivelse"), /*#__PURE__*/React.createElement("p", {
+      className: "text-zinc-300 leading-relaxed"
+    }, ex.description)), ex.custom && /*#__PURE__*/React.createElement("div", {
+      className: "flex gap-3 mt-2"
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => startEdit(ex),
+      className: "inline-flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300"
+    }, /*#__PURE__*/React.createElement(Pencil, {
+      className: "w-3.5 h-3.5"
+    }), " Rediger"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => deleteExercise(ex.id),
+      className: "inline-flex items-center gap-1.5 text-xs text-red-400 hover:text-red-300"
+    }, /*#__PURE__*/React.createElement(Trash2, {
+      className: "w-3.5 h-3.5"
+    }), " Slet")))));
+  })), filtered.length === 0 && /*#__PURE__*/React.createElement("div", {
+    className: "text-center py-12 text-zinc-500"
+  }, "Ingen \xF8velser i denne kategori"));
+}
+function SessionView({
+  selectedExercises,
+  totalDuration,
+  toggleSelect,
+  clearSession,
+  onGoToCatalog,
+  onSaveSession
+}) {
+  if (selectedExercises.length === 0) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-16"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "w-16 h-16 mx-auto mb-4 rounded-full bg-zinc-900 flex items-center justify-center"
+    }, /*#__PURE__*/React.createElement(ClipboardList, {
+      className: "w-8 h-8 text-zinc-600"
+    })), /*#__PURE__*/React.createElement("h3", {
+      className: "display-font text-xl text-zinc-300 mb-2"
+    }, "INGEN \xD8VELSER VALGT"), /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-zinc-500 mb-6 max-w-xs mx-auto"
+    }, "G\xE5 til kataloget og marker de \xF8velser du vil have med i dagens tr\xE6ning."), /*#__PURE__*/React.createElement("button", {
+      onClick: onGoToCatalog,
+      className: "inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-lg font-semibold transition-colors"
+    }, /*#__PURE__*/React.createElement(BookOpen, {
+      className: "w-4 h-4"
+    }), " Til katalog"));
+  }
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "field-bg bg-zinc-900 border border-zinc-800 rounded-xl p-5 mb-5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-widest text-emerald-400 mb-2"
+  }, "Dagens tr\xE6ning"), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-end justify-between mb-4"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "display-font text-5xl text-zinc-100 leading-none"
+  }, totalDuration), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500 mt-1"
+  }, "minutter total")), /*#__PURE__*/React.createElement("div", {
+    className: "text-right"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "display-font text-5xl text-emerald-400 leading-none"
+  }, selectedExercises.length), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500 mt-1"
+  }, "\xF8velser"))), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: onSaveSession,
+    className: "flex-1 inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-lg text-sm font-semibold transition-colors"
+  }, /*#__PURE__*/React.createElement(Save, {
+    className: "w-4 h-4"
+  }), " Gem som afholdt"), /*#__PURE__*/React.createElement("button", {
+    onClick: clearSession,
+    className: "px-3 py-2.5 text-zinc-500 hover:text-red-400 inline-flex items-center gap-1 text-sm transition-colors"
+  }, /*#__PURE__*/React.createElement(X, {
+    className: "w-4 h-4"
+  }), " Ryd"))), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-3"
+  }, selectedExercises.map((ex, idx) => {
+    const colors = FOCUS_COLORS[ex.focus] || FOCUS_COLORS['Andet'];
+    return /*#__PURE__*/React.createElement("div", {
+      key: ex.id,
+      className: "bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "bg-zinc-800/50 px-4 py-4 flex items-center justify-center border-r border-zinc-800"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "display-font text-3xl text-emerald-400 leading-none"
+    }, String(idx + 1).padStart(2, '0'))), /*#__PURE__*/React.createElement("div", {
+      className: "flex-1 p-4"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex items-start justify-between gap-2 mb-2"
+    }, /*#__PURE__*/React.createElement("h3", {
+      className: "font-semibold text-zinc-100"
+    }, ex.name), /*#__PURE__*/React.createElement("button", {
+      onClick: () => toggleSelect(ex.id),
+      className: "text-zinc-600 hover:text-red-400 transition-colors shrink-0"
+    }, /*#__PURE__*/React.createElement(X, {
+      className: "w-4 h-4"
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-3 text-xs text-zinc-500 flex-wrap mb-3"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: `inline-flex items-center gap-1.5 ${colors.text}`
+    }, /*#__PURE__*/React.createElement("span", {
+      className: `w-1.5 h-1.5 rounded-full ${colors.dot}`
+    }), ex.focus), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Clock, {
+      className: "w-3 h-3"
+    }), " ", ex.duration, " min"), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Users, {
+      className: "w-3 h-3"
+    }), " ", ex.players)), ex.diagram && /*#__PURE__*/React.createElement("div", {
+      className: "mb-3"
+    }, /*#__PURE__*/React.createElement(PitchDiagram, {
+      diagram: ex.diagram,
+      size: "small"
+    })), /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-zinc-300 leading-relaxed mb-2"
+    }, ex.description), /*#__PURE__*/React.createElement("div", {
+      className: "text-xs text-zinc-500"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-zinc-600"
+    }, "Materialer: "), ex.materials))));
+  })));
+}
+function HistorikView({
+  history,
+  expandedId,
+  setExpandedId,
+  onDelete,
+  onReuse
+}) {
+  if (history.length === 0) {
+    return /*#__PURE__*/React.createElement("div", {
+      className: "text-center py-16"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "w-16 h-16 mx-auto mb-4 rounded-full bg-zinc-900 flex items-center justify-center"
+    }, /*#__PURE__*/React.createElement(History, {
+      className: "w-8 h-8 text-zinc-600"
+    })), /*#__PURE__*/React.createElement("h3", {
+      className: "display-font text-xl text-zinc-300 mb-2"
+    }, "INGEN AFHOLDTE SESSIONS"), /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-zinc-500 max-w-xs mx-auto"
+    }, "N\xE5r du har planlagt en tr\xE6ning, kan du gemme den her som afholdt session."));
+  }
+  const grouped = history.reduce((acc, s) => {
+    const d = new Date(s.date);
+    const key = d.toLocaleDateString('da-DK', {
+      year: 'numeric',
+      month: 'long'
+    });
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(s);
+    return acc;
+  }, {});
+  return /*#__PURE__*/React.createElement("div", {
+    className: "space-y-6"
+  }, Object.entries(grouped).map(([month, sessions]) => /*#__PURE__*/React.createElement("div", {
+    key: month
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-widest text-zinc-500 font-semibold mb-3 px-1"
+  }, month), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2"
+  }, sessions.map(s => {
+    const expanded = expandedId === s.id;
+    const d = new Date(s.date);
+    const focusCounts = s.exercises.reduce((acc, e) => {
+      acc[e.focus] = (acc[e.focus] || 0) + 1;
+      return acc;
+    }, {});
+    return /*#__PURE__*/React.createElement("div", {
+      key: s.id,
+      className: "bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => setExpandedId(expanded ? null : s.id),
+      className: "w-full p-4 flex items-start gap-3 text-left"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "shrink-0 w-12 text-center bg-zinc-800/50 rounded-lg py-2"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "display-font text-2xl text-emerald-400 leading-none"
+    }, d.getDate()), /*#__PURE__*/React.createElement("div", {
+      className: "text-[10px] uppercase text-zinc-500 mt-0.5"
+    }, d.toLocaleDateString('da-DK', {
+      weekday: 'short'
+    }))), /*#__PURE__*/React.createElement("div", {
+      className: "flex-1 min-w-0"
+    }, /*#__PURE__*/React.createElement("h3", {
+      className: "font-semibold text-zinc-100 mb-1 truncate"
+    }, s.title), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-3 text-xs text-zinc-500 flex-wrap"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(ClipboardList, {
+      className: "w-3 h-3"
+    }), " ", s.exercises.length, " \xF8velser"), /*#__PURE__*/React.createElement("span", {
+      className: "inline-flex items-center gap-1"
+    }, /*#__PURE__*/React.createElement(Clock, {
+      className: "w-3 h-3"
+    }), " ", s.totalDuration, " min")), /*#__PURE__*/React.createElement("div", {
+      className: "flex gap-1.5 mt-2 flex-wrap"
+    }, Object.entries(focusCounts).map(([focus, count]) => {
+      const c = FOCUS_COLORS[focus] || FOCUS_COLORS['Andet'];
+      return /*#__PURE__*/React.createElement("span", {
+        key: focus,
+        className: `text-[10px] px-1.5 py-0.5 rounded ${c.bg} ${c.text}`
+      }, focus, " \xB7 ", count);
+    }))), /*#__PURE__*/React.createElement(ChevronRight, {
+      className: `w-5 h-5 text-zinc-600 shrink-0 transition-transform mt-2 ${expanded ? 'rotate-90' : ''}`
+    })), expanded && /*#__PURE__*/React.createElement("div", {
+      className: "border-t border-zinc-800 p-4 space-y-4"
+    }, s.notes && /*#__PURE__*/React.createElement("div", {
+      className: "bg-zinc-950 border border-zinc-800 rounded-lg p-3"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "text-[11px] uppercase tracking-wider text-zinc-500 mb-1"
+    }, "Noter"), /*#__PURE__*/React.createElement("p", {
+      className: "text-sm text-zinc-300 whitespace-pre-wrap"
+    }, s.notes)), /*#__PURE__*/React.createElement("div", {
+      className: "space-y-2"
+    }, s.exercises.map((e, idx) => {
+      const c = FOCUS_COLORS[e.focus] || FOCUS_COLORS['Andet'];
+      return /*#__PURE__*/React.createElement("div", {
+        key: idx,
+        className: "flex items-start gap-3 text-sm"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "display-font text-emerald-400 w-6 shrink-0 pt-0.5"
+      }, String(idx + 1).padStart(2, '0')), /*#__PURE__*/React.createElement("div", {
+        className: "flex-1"
+      }, /*#__PURE__*/React.createElement("div", {
+        className: "font-medium text-zinc-100"
+      }, e.name), /*#__PURE__*/React.createElement("div", {
+        className: "flex items-center gap-2 text-xs text-zinc-500 mt-0.5"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: c.text
+      }, e.focus), /*#__PURE__*/React.createElement("span", null, "\xB7"), /*#__PURE__*/React.createElement("span", null, e.duration, " min"))));
+    })), /*#__PURE__*/React.createElement("div", {
+      className: "flex gap-2 pt-2"
+    }, /*#__PURE__*/React.createElement("button", {
+      onClick: () => onReuse(s),
+      className: "flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 rounded-lg text-xs font-semibold transition-colors"
+    }, /*#__PURE__*/React.createElement(ClipboardList, {
+      className: "w-3.5 h-3.5"
+    }), " Genbrug i dagens"), /*#__PURE__*/React.createElement("button", {
+      onClick: () => {
+        if (confirm('Slet denne session?')) onDelete(s.id);
+      },
+      className: "px-3 py-2 text-zinc-500 hover:text-red-400 inline-flex items-center gap-1 text-xs transition-colors"
+    }, /*#__PURE__*/React.createElement(Trash2, {
+      className: "w-3.5 h-3.5"
+    }), " Slet"))));
+  })))));
+}
+const PALETTE = [{
+  type: 'cone',
+  label: 'Kegle'
+}, {
+  type: 'player_red',
+  label: 'Rød'
+}, {
+  type: 'player_blue',
+  label: 'Blå'
+}, {
+  type: 'player_white',
+  label: 'Hvid'
+}, {
+  type: 'goalkeeper',
+  label: 'Målmand'
+}, {
+  type: 'coach',
+  label: 'Træner'
+}, {
+  type: 'ball',
+  label: 'Bold'
+}, {
+  type: 'goal',
+  label: 'Mål'
+}];
+function ExerciseForm({
+  existing,
+  onSave,
+  onCancel,
+  onShowLegend
+}) {
+  const [form, setForm] = useState({
+    name: existing?.name || '',
+    focus: existing?.focus || 'Teknik',
+    duration: existing?.duration || 10,
+    players: existing?.players || '',
+    materials: existing?.materials || '',
+    description: existing?.description || ''
+  });
+  const [elements, setElements] = useState(existing?.diagram?.elements || []);
+  const [selectedTool, setSelectedTool] = useState('cone');
+  const [arrowMode, setArrowMode] = useState(null);
+  const [arrowStart, setArrowStart] = useState(null);
+  const update = (k, v) => setForm(f => ({
+    ...f,
+    [k]: v
+  }));
+  const handlePitchClick = e => {
+    const svg = e.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width * 300;
+    const y = (e.clientY - rect.top) / rect.height * 200;
+    if (arrowMode) {
+      if (!arrowStart) {
+        setArrowStart({
+          x,
+          y
+        });
+      } else {
+        setElements(prev => [...prev, {
+          type: arrowMode,
+          x1: arrowStart.x,
+          y1: arrowStart.y,
+          x2: x,
+          y2: y
+        }]);
+        setArrowStart(null);
+        setArrowMode(null);
+      }
+    } else {
+      setElements(prev => [...prev, {
+        type: selectedTool,
+        x,
+        y
+      }]);
+    }
+  };
+  const undoLast = () => setElements(prev => prev.slice(0, -1));
+  const clearAll = () => setElements([]);
+  const submit = () => {
+    if (!form.name.trim()) return;
+    onSave({
+      ...form,
+      diagram: {
+        elements
+      }
+    });
+  };
+  return /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-zinc-900 border border-zinc-800 rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[95vh] overflow-y-auto"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sticky top-0 bg-zinc-900 border-b border-zinc-800 px-5 py-4 flex items-center justify-between z-10"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "display-font text-xl"
+  }, existing ? 'REDIGER ØVELSE' : 'NY ØVELSE'), /*#__PURE__*/React.createElement("button", {
+    onClick: onCancel,
+    className: "text-zinc-500 hover:text-zinc-200"
+  }, /*#__PURE__*/React.createElement(X, {
+    className: "w-5 h-5"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "p-5 space-y-4"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Navn"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: form.name,
+    onChange: e => update('name', e.target.value),
+    placeholder: "f.eks. Boldjonglering med makker",
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Fokus"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-3 gap-2"
+  }, ['Teknik', 'Spil', 'Koordination', 'Plyo', 'Andet'].map(f => /*#__PURE__*/React.createElement("button", {
+    key: f,
+    onClick: () => update('focus', f),
+    className: `py-2 rounded-lg text-xs font-semibold border transition-colors ${form.focus === f ? 'bg-emerald-500 text-zinc-950 border-emerald-500' : 'bg-zinc-950 text-zinc-400 border-zinc-800'}`
+  }, f)))), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-2 gap-3"
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Varighed (min)"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "number",
+    min: "1",
+    value: form.duration,
+    onChange: e => update('duration', e.target.value),
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Antal spillere"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: form.players,
+    onChange: e => update('players', e.target.value),
+    placeholder: "f.eks. 4v4",
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  }))), /*#__PURE__*/React.createElement(Field, {
+    label: "Materialer"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: form.materials,
+    onChange: e => update('materials', e.target.value),
+    placeholder: "f.eks. 8 kegler, 1 bold pr. spiller",
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Beskrivelse"
+  }, /*#__PURE__*/React.createElement("textarea", {
+    value: form.description,
+    onChange: e => update('description', e.target.value),
+    placeholder: "Beskriv \xF8velsen, opstilling og fokuspunkter\u2026",
+    rows: 4,
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none resize-none"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center justify-between mb-2"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "text-[11px] uppercase tracking-wider text-zinc-500 font-semibold"
+  }, "Diagram (valgfri)"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: onShowLegend,
+    className: "text-xs text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1"
+  }, /*#__PURE__*/React.createElement(HelpCircle, {
+    className: "w-3.5 h-3.5"
+  }), " Forklaring")), /*#__PURE__*/React.createElement("p", {
+    className: "text-xs text-zinc-500 mb-3"
+  }, "V\xE6lg et symbol og tap p\xE5 banen for at placere det. For pile: tap startpunkt, s\xE5 slutpunkt."), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-4 gap-1.5 mb-2"
+  }, PALETTE.map(p => /*#__PURE__*/React.createElement("button", {
+    key: p.type,
+    type: "button",
+    onClick: () => {
+      setSelectedTool(p.type);
+      setArrowMode(null);
+      setArrowStart(null);
+    },
+    className: `py-2 px-1 rounded-md text-[10px] font-semibold border transition-colors flex flex-col items-center gap-1 ${selectedTool === p.type && !arrowMode ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}`
+  }, /*#__PURE__*/React.createElement(SymbolPreview, {
+    type: p.type
+  }), p.label))), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-3 gap-1.5 mb-3"
+  }, [{
+    type: 'arrow_run',
+    label: 'Løb'
+  }, {
+    type: 'arrow_pass',
+    label: 'Aflevering'
+  }, {
+    type: 'arrow_dribble',
+    label: 'Dribling'
+  }].map(p => /*#__PURE__*/React.createElement("button", {
+    key: p.type,
+    type: "button",
+    onClick: () => {
+      setArrowMode(p.type);
+      setArrowStart(null);
+    },
+    className: `py-2 rounded-md text-[10px] font-semibold border transition-colors ${arrowMode === p.type ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' : 'bg-zinc-950 border-zinc-800 text-zinc-400'}`
+  }, p.label, " ", arrowMode === p.type && arrowStart ? '· tap slut' : ''))), /*#__PURE__*/React.createElement("div", {
+    className: "rounded-lg overflow-hidden border border-zinc-700 mb-2"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 300 200",
+    className: "w-full h-48 cursor-crosshair",
+    onClick: handlePitchClick
+  }, /*#__PURE__*/React.createElement("rect", {
+    width: "300",
+    height: "200",
+    fill: "#16a34a"
+  }), /*#__PURE__*/React.createElement("rect", {
+    x: "15",
+    y: "15",
+    width: "270",
+    height: "170",
+    fill: "#22c55e",
+    stroke: "#fff",
+    strokeWidth: "0.8",
+    strokeDasharray: "2,1.5"
+  }), elements.map((el, idx) => renderElement(el, idx)), arrowStart && /*#__PURE__*/React.createElement("circle", {
+    cx: arrowStart.x,
+    cy: arrowStart.y,
+    r: "3",
+    fill: "#fff",
+    stroke: "#10b981",
+    strokeWidth: "1"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: undoLast,
+    disabled: elements.length === 0,
+    className: "flex-1 py-2 px-3 rounded-lg bg-zinc-800 disabled:bg-zinc-900 disabled:text-zinc-600 text-zinc-300 text-xs font-semibold hover:bg-zinc-700 transition-colors"
+  }, "Fortryd"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: clearAll,
+    disabled: elements.length === 0,
+    className: "flex-1 py-2 px-3 rounded-lg bg-zinc-800 disabled:bg-zinc-900 disabled:text-zinc-600 text-zinc-300 text-xs font-semibold hover:bg-zinc-700 transition-colors"
+  }, "Ryd diagram")), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500 mt-1.5 text-center"
+  }, elements.length, " elementer")), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2 pt-2 sticky bottom-0 bg-zinc-900 -mx-5 px-5 pb-1"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: onCancel,
+    className: "flex-1 py-3 rounded-lg border border-zinc-800 text-zinc-300 text-sm font-semibold hover:bg-zinc-800 transition-colors"
+  }, "Annull\xE9r"), /*#__PURE__*/React.createElement("button", {
+    onClick: submit,
+    disabled: !form.name.trim(),
+    className: "flex-1 py-3 rounded-lg bg-emerald-500 text-zinc-950 text-sm font-semibold hover:bg-emerald-400 disabled:bg-zinc-800 disabled:text-zinc-600 transition-colors"
+  }, "Gem \xF8velse")))));
+}
+function SymbolPreview({
+  type
+}) {
+  return /*#__PURE__*/React.createElement("svg", {
+    viewBox: "-10 -10 20 20",
+    className: "w-5 h-5"
+  }, renderElement({
+    type,
+    x: 0,
+    y: 0
+  }, 0));
+}
+function LegendModal({
+  onClose
+}) {
+  const items = [{
+    type: 'cone',
+    ...SYMBOLS.cone
+  }, {
+    type: 'player_red',
+    ...SYMBOLS.player_red
+  }, {
+    type: 'player_blue',
+    ...SYMBOLS.player_blue
+  }, {
+    type: 'player_white',
+    ...SYMBOLS.player_white
+  }, {
+    type: 'goalkeeper',
+    ...SYMBOLS.goalkeeper
+  }, {
+    type: 'coach',
+    ...SYMBOLS.coach
+  }, {
+    type: 'ball',
+    ...SYMBOLS.ball
+  }, {
+    type: 'goal',
+    ...SYMBOLS.goal
+  }];
+  const arrows = [{
+    type: 'arrow_run',
+    ...SYMBOLS.arrow_run
+  }, {
+    type: 'arrow_pass',
+    ...SYMBOLS.arrow_pass
+  }, {
+    type: 'arrow_dribble',
+    ...SYMBOLS.arrow_dribble
+  }];
+  return /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-zinc-900 border border-zinc-800 rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sticky top-0 bg-zinc-900 border-b border-zinc-800 px-5 py-4 flex items-center justify-between"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "display-font text-xl"
+  }, "SYMBOLFORKLARING"), /*#__PURE__*/React.createElement("button", {
+    onClick: onClose,
+    className: "text-zinc-500 hover:text-zinc-200"
+  }, /*#__PURE__*/React.createElement(X, {
+    className: "w-5 h-5"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "p-5 space-y-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mt-1 mb-2"
+  }, "Personer & objekter"), items.map(it => /*#__PURE__*/React.createElement("div", {
+    key: it.type,
+    className: "flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-lg p-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "shrink-0 w-12 h-12 rounded bg-emerald-700 flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "-10 -15 20 30",
+    className: "w-10 h-10"
+  }, renderElement({
+    type: it.type,
+    x: 0,
+    y: 0
+  }, 0))), /*#__PURE__*/React.createElement("div", {
+    className: "flex-1"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-sm font-semibold text-zinc-100"
+  }, it.name), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500"
+  }, it.desc)))), /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mt-4 mb-2"
+  }, "Pile"), arrows.map(a => /*#__PURE__*/React.createElement("div", {
+    key: a.type,
+    className: "flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-lg p-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "shrink-0 w-16 h-12 rounded bg-emerald-700 flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 50 30",
+    className: "w-14 h-10"
+  }, renderElement({
+    type: a.type,
+    x1: 5,
+    y1: 15,
+    x2: 45,
+    y2: 15
+  }, 0))), /*#__PURE__*/React.createElement("div", {
+    className: "flex-1"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-sm font-semibold text-zinc-100"
+  }, a.name), /*#__PURE__*/React.createElement("div", {
+    className: "text-xs text-zinc-500"
+  }, a.desc)))))));
+}
+function SaveSessionDialog({
+  onSave,
+  onCancel,
+  exerciseCount,
+  totalDuration
+}) {
+  const today = new Date().toISOString().split('T')[0];
+  const [date, setDate] = useState(today);
+  const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
+  return /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-zinc-900 border border-zinc-800 rounded-t-2xl sm:rounded-2xl w-full max-w-lg overflow-y-auto"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sticky top-0 bg-zinc-900 border-b border-zinc-800 px-5 py-4 flex items-center justify-between"
+  }, /*#__PURE__*/React.createElement("h2", {
+    className: "display-font text-xl"
+  }, "GEM SOM AFHOLDT"), /*#__PURE__*/React.createElement("button", {
+    onClick: onCancel,
+    className: "text-zinc-500 hover:text-zinc-200"
+  }, /*#__PURE__*/React.createElement(X, {
+    className: "w-5 h-5"
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "p-5 space-y-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-zinc-950 border border-zinc-800 rounded-lg p-3 flex justify-between text-xs"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-zinc-500"
+  }, exerciseCount, " \xF8velser"), /*#__PURE__*/React.createElement("span", {
+    className: "text-zinc-500"
+  }, totalDuration, " min total")), /*#__PURE__*/React.createElement(Field, {
+    label: "Dato"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "date",
+    value: date,
+    onChange: e => setDate(e.target.value),
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Titel (valgfri)"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: title,
+    onChange: e => setTitle(e.target.value),
+    placeholder: "f.eks. Tirsdagstr\xE6ning \xB7 Teknikfokus",
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Noter (valgfri)"
+  }, /*#__PURE__*/React.createElement("textarea", {
+    value: notes,
+    onChange: e => setNotes(e.target.value),
+    placeholder: "Hvordan gik det? Hvad fungerede? Hvad skal justeres n\xE6ste gang?",
+    rows: 3,
+    className: "w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2.5 text-sm focus:border-emerald-500 focus:outline-none resize-none"
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2 pt-2"
+  }, /*#__PURE__*/React.createElement("button", {
+    onClick: onCancel,
+    className: "flex-1 py-3 rounded-lg border border-zinc-800 text-zinc-300 text-sm font-semibold hover:bg-zinc-800 transition-colors"
+  }, "Annull\xE9r"), /*#__PURE__*/React.createElement("button", {
+    onClick: () => onSave({
+      date,
+      title,
+      notes
+    }),
+    className: "flex-1 py-3 rounded-lg bg-emerald-500 text-zinc-950 text-sm font-semibold hover:bg-emerald-400 transition-colors inline-flex items-center justify-center gap-2"
+  }, /*#__PURE__*/React.createElement(Save, {
+    className: "w-4 h-4"
+  }), " Gem session")))));
+}
+function Field({
+  label,
+  children
+}) {
+  return /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "text-[11px] uppercase tracking-wider text-zinc-500 font-semibold mb-1.5 block"
+  }, label), children);
+}
+
+// Mount appen
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(React.createElement(OvelsesBank));
+  </script>
+</body>
+</html>
